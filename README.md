@@ -1,7 +1,8 @@
 # Bilibili 下载插件 (nekro_agent_bilidown)
 
 **作者:** Github: Helio-RC  
-**版本:** 1.0.1
+**版本:** 1.1.0
+**模块名** "bilidown_plugin"
 
 ## 声明
 
@@ -10,7 +11,7 @@
 
 ## 简介
 
-本插件为 Nekro Agent 提供 Bilibili 视频资源解析与下载能力。当 Agent 需要获取 Bilibili 视频内容、分析视频信息或下载视频文件时，可以调用此插件。插件支持多种视频格式（DASH、FLV、MP4）和清晰度选择（需填写SESSDATA配置，附带风险！(该功能尚未完工被隐藏)），并内置下载限流机制。
+本插件为 Nekro Agent 提供 Bilibili 视频资源解析与下载能力。当 Agent 需要获取 Bilibili 视频内容或下载视频文件时，可以调用此插件。插件支持多种视频格式（DASH、FLV、MP4）和清晰度选择（需填写SESSDATA配置，附带风险！(该功能尚未完工被隐藏)），并内置下载限流机制。
 建议搭配:
 
 - **[nekro_plugin_mcp_connect](https://github.com/zxjwzn/nekro_plugin_mcp_connect/)**：MCP 工具插件，对mcp服务进行转换。
