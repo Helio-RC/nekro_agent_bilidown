@@ -22,7 +22,7 @@
 
 ## 潜在风险
 
-1. **自动清理风险**：插件默认启用自动清理功能（`enable_cleanup: true`），会在下载完成后自动删除临时文件（m4a、m4s、mp4等）。如需保留这些文件，请在配置中禁用此功能。请注意，清理操作不可逆，重要文件请及时备份。切勿将重要文件放入 `{nekro-agent数据文件夹}/sandboxes/{聊天频道}/downloads` 文件夹内，以免发生意外删除。
+1. **自动清理风险**：插件默认启用自动清理功能（`enable_cleanup: true`），会在下载完成后自动删除临时文件（video.m4s、.audio.m4a、.mp4、.flv、.part1.flv、.part1.mp4）。如需保留这些文件，请在配置中禁用此功能。请注意，清理操作不可逆，重要文件请及时备份。切勿将重要文件放入 `{nekro-agent数据文件夹}/sandboxes/{聊天频道}/downloads` 文件夹内，以免发生意外删除。
 2. **账号被盗风险**：配置文件中`{B站登录凭证 SESSDATA}`字段内容泄露可能导致账号被盗！(尚未完工被隐藏)
 
 ## 注意事项
@@ -51,7 +51,7 @@
 - **类型**: `TOOL`
 - **描述**: 下载B站视频并自动发送到当前频道，支持音视频分片。所有下载文件存储在沙盒安全目录。
 - **参数**:
-  - `url` (str): B站视频/番剧/短链等URL(仅支持BV号)
+  - `url` (str): B站视频/番剧/短链等URL(仅支持BV号稳定解析)
   - `episode` (str, optional): 分集选择，默认为 "current"。可选值：
     - `'current'`：当前默认分集
     - 逗号分隔的数字列表（如 '1,2,3'）：指定分集序号（仅第一个生效，其他会被忽略）
@@ -74,10 +74,10 @@
 | `audio_quality` | str | `"auto"` | 默认音频清晰度ID，如auto、30280等 |
 | `video_codec` | str | `"auto"` | 默认视频编码，如auto、avc、hevc、av1等 |
 | `enable_limit` | bool | `true` | 是否启用下载次数限制 |
-| `limit_mode` | str | `"both"` | 限流方式：仅每日('daily')、仅每时('hourly')、每日+每时('both') |
+| `limit_mode` | str | `"both"` | 下载次数限制方式：仅每日('daily')、仅每时('hourly')、每日+每时('both') |
 | `max_daily_downloads` | int | `10` | 每个频道每日允许的最大下载次数 |
 | `max_hourly_downloads` | int | `3` | 每个频道每小时允许的最大下载次数 |
-| `enable_merge_streams` | bool | `false` | 是否使用ffmpeg将DASH流的视频和音频合并为一个MP4文件再发送 |
+| `enable_merge_streams` | bool | `true` | 是否使用ffmpeg将DASH流的视频和音频合并为一个MP4文件再发送 |
 | `enable_cleanup` | bool | `true` | 是否在下载完成后自动清理临时文件（m4a、m4s、mp4等） |
 
 ## 实现细节

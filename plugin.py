@@ -214,34 +214,34 @@ class BiliDownConfig(ConfigBase):
     )
     enable_limit: bool = Field(
         default=True,
-        title="启用下载限流",
+        title="启用下载次数限制",
         description="是否启用下载次数限制。",
         json_schema_extra=ExtraField().model_dump()
     )
     limit_mode: str = Field(
         default="both",
-        title="限流模式",
-        description="选择限流方式：仅每日、仅每时、每日+每时。可选值：'daily', 'hourly', 'both'",
+        title="次数限制模式",
+        description="选择次数限制方式：仅每日、仅每时、每日+每时。可选值：'daily', 'hourly', 'both'",
         json_schema_extra=ExtraField(
             overridable=False
         ).model_dump(),
     )  # 可选值：'daily', 'hourly', 'both'
     max_daily_downloads: int = Field(
-        default=15,
+        default=10,
         title="每日最大下载次数",
         description="每个频道每日允许的最大下载次数。",
         json_schema_extra=ExtraField().model_dump()
     )
     max_hourly_downloads: int = Field(
-        default=5,
+        default=3,
         title="每小时最大下载次数",
         description="每个频道每小时允许的最大下载次数。",
         json_schema_extra=ExtraField().model_dump()
     )
     enable_merge_streams: bool = Field(
-        default=False,
+        default=True,
         title="启用音视频合并",
-        description="是否使用ffmpeg将DASH流的视频和音频合并为一个MP4文件再发送。（需使用本插件目录下的Dockerfile构建的镜像）",
+        description="是否使用ffmpeg将DASH流的视频和音频合并为一个MP4文件再发送。",
         json_schema_extra=ExtraField().model_dump()
     )
     enable_cleanup: bool = Field(
@@ -699,6 +699,7 @@ async def download_video(
                     return {"success": True, "file": sandbox_merged, "msg": "合并视频已发送"}
                 except Exception as merge_ex:
                     core.logger.error(f"合并失败，回退到单独发送: {str(merge_ex)}", exc_info=True)
+                    await _ctx.send_text("音视频合并失败，将分别发送视频文件和音频文件。")
                     # 继续执行单独发送逻辑（使用已下载的 video_path 和 audio_path）
 
             # 未启用合并或合并失败，发送单独的音视频文件
