@@ -170,6 +170,12 @@ class BiliDownConfig(ConfigBase):
         description="下载文件的命名模板，可用变量如{title}、{bvid}、{index}等。",
         json_schema_extra=ExtraField(placeholder="{title}").model_dump()
     )
+    sessdata: str = Field(
+        default="",
+        title="B站登录凭证 SESSDATA",
+        description="获取方法：登录B站网页，按F12打开开发者工具，在「应用程序」→「Cookie」中找到 SESSDATA 的值，复制填入插。用于登录账号获取更高清晰度（如1080P、4K）。",
+        json_schema_extra=ExtraField(placeholder="请填入SESSDATA值").model_dump()
+    )
     video_quality: str = Field(
         default="auto",
         title="默认视频分辨率",
@@ -267,13 +273,12 @@ async def probe(_ctx: AgentCtx, url: str) -> dict:
             }
         出错时返回：{'error': str}
     """
-    core.logger.info(f"开始探测B站资源，URL: {url}, 频道: {_ctx.from_chat_key}")
-    c = C()
+    core.logger.info(f"开始探测B站资源，URL: {url}, 频道: {_ctx.from_chat_key}")                   # 传入 SESSDATA
     # ---------- 限流统计逻辑 ----------
     now = int(time.time())
     cfg = plugin.get_config()
     chat_key = str(_ctx.from_chat_key)
-
+    
     # 获取当前统计（框架自动按 chat_key 隔离）
     daily_str = await plugin.store.get(chat_key=chat_key, store_key="limit:daily")
     hourly_str = await plugin.store.get(chat_key=chat_key, store_key="limit:hourly")
@@ -307,20 +312,22 @@ async def probe(_ctx: AgentCtx, url: str) -> dict:
         mode = getattr(cfg, 'limit_mode', 'both')
         if mode == 'daily':
             if daily_count >= cfg.max_daily_downloads:
-                core.logger.warning(f"频道 {chat_key} 已达每日下载上限 {daily_count}/{cfg.max_daily_downloads}")
+                core.logger.error(f"频道 {chat_key} 已达每日下载上限 {daily_count}/{cfg.max_daily_downloads}")
                 return {"success": False, "msg": f"已达每日下载上限({cfg.max_daily_downloads})，请明天再试。"}
         elif mode == 'hourly':
             if hourly_count >= cfg.max_hourly_downloads:
-                core.logger.warning(f"频道 {chat_key} 已达每小时下载上限 {hourly_count}/{cfg.max_hourly_downloads}")
+                core.logger.error(f"频道 {chat_key} 已达每小时下载上限 {hourly_count}/{cfg.max_hourly_downloads}")
                 return {"success": False, "msg": f"已达每小时下载上限({cfg.max_hourly_downloads})，请稍后再试。"}
         else:  # both
             if daily_count >= cfg.max_daily_downloads:
-                core.logger.warning(f"频道 {chat_key} 已达每日下载上限 {daily_count}/{cfg.max_daily_downloads}")
+                core.logger.error(f"频道 {chat_key} 已达每日下载上限 {daily_count}/{cfg.max_daily_downloads}")
                 return {"success": False, "msg": f"已达每日下载上限({cfg.max_daily_downloads})，请明天再试。"}
             if hourly_count >= cfg.max_hourly_downloads:
-                core.logger.warning(f"频道 {chat_key} 已达每小时下载上限 {hourly_count}/{cfg.max_hourly_downloads}")
+                core.logger.error(f"频道 {chat_key} 已达每小时下载上限 {hourly_count}/{cfg.max_hourly_downloads}")
                 return {"success": False, "msg": f"已达每小时下载上限({cfg.max_hourly_downloads})，请稍后再试。"}
     # ---------- 限流逻辑结束 ----------
+    
+    c = C(s=cfg.sessdata)
 
     try:
         core.logger.debug(f"开始解析URL: {url}")
@@ -383,47 +390,42 @@ async def async_dl(c:C, ul:list, out:Path, ref:str, label:str):
     raise E(f"all mirrors failed for {label}: {last}")
 
 async def merge_with_ffmpeg(video_path: Path, audio_path: Path, output_path: Path) -> str:
-    """
-    使用ffmpeg合并视频和音频文件。
-    """
-    import asyncio
     # 检查输入文件是否存在
-    video_path = Path(video_path)
-    audio_path = Path(audio_path)
     if not video_path.exists():
         raise E(f"视频文件不存在: {video_path}")
     if not audio_path.exists():
         raise E(f"音频文件不存在: {audio_path}")
-    # 记录文件大小
-    video_size = video_path.stat().st_size
-    audio_size = audio_path.stat().st_size
-    core.logger.info(f"合并前文件大小 - 视频: {video_size} 字节, 音频: {audio_size} 字节")
-    
-    # 使用asyncio.create_subprocess_exec通过bash运行ffmpeg命令
+
     core.logger.info(f"开始合并: {video_path} + {audio_path} -> {output_path}")
-    
-    # 构建完整的ffmpeg命令字符串
-    ffmpeg_cmd = f'ffmpeg -i "{video_path}" -i "{audio_path}" -c:v copy -c:a copy -map 0:v:0 -map 1:a:0 -y "{output_path}"'
-    
-    core.logger.debug(f"执行ffmpeg命令: {ffmpeg_cmd}")
-    
-    # 使用create_subprocess_exec通过bash执行命令
+
+    # 使用参数列表，避免 shell 注入
+    cmd = [
+        'ffmpeg',
+        '-i', str(video_path),
+        '-i', str(audio_path),
+        '-c:v', 'copy',
+        '-c:a', 'copy',
+        '-map', '0:v:0',
+        '-map', '1:a:0',
+        '-y',
+        str(output_path)
+    ]
+
     proc = await asyncio.create_subprocess_exec(
-        'sh', '-c', f'ffmpeg -i "{video_path}" -i "{audio_path}" -c:v copy -c:a copy -map 0:v:0 -map 1:a:0 -y "{output_path}"',
+        *cmd,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE
     )
-    
     stdout, stderr = await proc.communicate()
-    
+
     if proc.returncode != 0:
         error_msg = stderr.decode('utf-8', errors='ignore') if stderr else ''
         core.logger.error(f"ffmpeg合并失败，返回码: {proc.returncode}, 错误: {error_msg[:500]}")
         raise E(f"ffmpeg合并失败: {error_msg[:200]}")
-    
+
     if not output_path.exists():
         raise E(f"合并后输出文件未生成: {output_path}")
-    
+
     output_size = output_path.stat().st_size
     core.logger.info(f"合并成功，输出文件: {output_path}, 大小: {output_size} 字节")
     return str(output_path)
@@ -454,7 +456,7 @@ async def clean_download_files(output_dir: Path, filename_prefix: str):
                 core.logger.debug(f"已删除临时文件: {file_path}")
                 files_to_delete.append(file_path)
             except Exception as e:
-                core.logger.warning(f"删除文件失败 {file_path}: {e}")
+                core.logger.error(f"删除文件失败 {file_path}: {e}")
     
     # 同时检查可能的变体（如 .mp4 对应 FLV/MP4 流）
     # 对于 FLV/MP4 流，文件可能是 {bn}.flv 或 {bn}.mp4
@@ -466,7 +468,7 @@ async def clean_download_files(output_dir: Path, filename_prefix: str):
                 core.logger.debug(f"已删除临时文件: {file_path}")
                 files_to_delete.append(file_path)
             except Exception as e:
-                core.logger.warning(f"删除文件失败 {file_path}: {e}")
+                core.logger.error(f"删除文件失败 {file_path}: {e}")
     
     if files_to_delete:
         core.logger.info(f"清理完成，共删除 {len(files_to_delete)} 个临时文件")
@@ -503,7 +505,6 @@ async def download_video(
         dict: {"success": bool, "file": str, "msg": str}
     """
     core.logger.info(f"开始下载视频，URL: {url}, 频道: {_ctx.from_chat_key}, 分集: {episode}")
-    c = C()
     # ---------- 限流统计逻辑 ----------
     now = int(time.time())
     cfg = plugin.get_config()
@@ -542,20 +543,22 @@ async def download_video(
         mode = getattr(cfg, 'limit_mode', 'both')
         if mode == 'daily':
             if daily_count >= cfg.max_daily_downloads:
-                core.logger.warning(f"频道 {chat_key} 已达每日下载上限 {daily_count}/{cfg.max_daily_downloads}")
+                core.logger.error(f"频道 {chat_key} 已达每日下载上限 {daily_count}/{cfg.max_daily_downloads}")
                 return {"success": False, "msg": f"已达每日下载上限({cfg.max_daily_downloads})，请明天再试。"}
         elif mode == 'hourly':
             if hourly_count >= cfg.max_hourly_downloads:
-                core.logger.warning(f"频道 {chat_key} 已达每小时下载上限 {hourly_count}/{cfg.max_hourly_downloads}")
+                core.logger.error(f"频道 {chat_key} 已达每小时下载上限 {hourly_count}/{cfg.max_hourly_downloads}")
                 return {"success": False, "msg": f"已达每小时下载上限({cfg.max_hourly_downloads})，请稍后再试。"}
         else:  # both
             if daily_count >= cfg.max_daily_downloads:
-                core.logger.warning(f"频道 {chat_key} 已达每日下载上限 {daily_count}/{cfg.max_daily_downloads}")
+                core.logger.error(f"频道 {chat_key} 已达每日下载上限 {daily_count}/{cfg.max_daily_downloads}")
                 return {"success": False, "msg": f"已达每日下载上限({cfg.max_daily_downloads})，请明天再试。"}
             if hourly_count >= cfg.max_hourly_downloads:
-                core.logger.warning(f"频道 {chat_key} 已达每小时下载上限 {hourly_count}/{cfg.max_hourly_downloads}")
+                core.logger.error(f"频道 {chat_key} 已达每小时下载上限 {hourly_count}/{cfg.max_hourly_downloads}")
                 return {"success": False, "msg": f"已达每小时下载上限({cfg.max_hourly_downloads})，请稍后再试。"}
     # ---------- 限流逻辑结束 ----------
+
+    c = C(s=cfg.sessdata)  
 
     # 使用官方推荐的插件共享目录
     output_dir = _ctx.fs.shared_path / "downloads"
@@ -567,18 +570,14 @@ async def download_video(
     audio_quality = audio_quality or cfg.audio_quality
     video_codec = video_codec or cfg.video_codec
     core.logger.debug(f"配置参数 - 文件名模板: {filename_template}, 视频质量: {video_quality}, 音频质量: {audio_quality}, 视频编码: {video_codec}")
-    try:
+    try:    
         core.logger.debug(f"开始解析URL: {url}")
         x = await parse_ctx(c, url)
         core.logger.debug(f"解析成功，资源类型: {x['stype']}, 分集数: {len(x['eps'])}")
-        # 只支持单集下载
-        if episode == 'all':
-            idxs = list(range(len(x['eps'])))
-            core.logger.info(f"选择所有分集，共 {len(idxs)} 集")
-        elif episode == 'current':
+        # 替换原分集选择逻辑
+        if episode == 'current':
             idxs = [x['defi']]
-            core.logger.debug(f"选择当前分集，索引: {idxs[0]}")
-        else:
+        elif episode.isdigit() or (',' in episode and all(p.strip().isdigit() for p in episode.split(','))):
             idxs = []
             for p in episode.split(','):
                 i = int(p.strip()) - 1
@@ -586,30 +585,49 @@ async def download_video(
                     raise E(f'episode out of range: {p}')
                 idxs.append(i)
             idxs = sorted(set(idxs))
-            core.logger.debug(f"选择指定分集，索引: {idxs}")
-        # 只处理第一个分集
+        else:
+            raise E("episode must be 'current' or a comma-separated list of numbers (only first will be used)")
+        # 只取第一个分集
         i = idxs[0]
         e = x['eps'][i]
+        # 如果 idxs 长度大于1，记录警告
+        if len(idxs) > 1:
+            core.logger.warning(f"多集下载暂不支持，仅下载第 {i+1} 集")
         bn = fmt(filename_template, {'title': e['title'], 'full_title': e['full'], 'bvid': e['bvid'], 'aid': e['aid'], 'cid': e['cid'], 'ep_id': e['ep_id'], 'index': 1, 'global_index': i+1})
         core.logger.debug(f"生成文件名: {bn}")
-        d = await play(c, e, 0 if video_quality == 'auto' else int(video_quality))
+        # 先以 qn=0 获取完整流信息
+        d = await play(c, e, 0)
         t = stype(d)
         core.logger.info(f"流类型: {t}, 视频标题: {e['title']}")
+
         if t == 'DASH':
             ds = d.get('dash', {})
             vn = ds.get('video', [])
             an = audios(ds)
+
+            # 根据用户参数选择视频流
             vq = qpick([int(z.get('id', 0)) for z in vn if z.get('id')], video_quality, VQ)
             avail = [int(z.get('codecid', 0)) for z in vn if int(z.get('id', 0)) == vq]
             cset = sorted(set(avail))
             cc = CM.get(video_codec.lower()) if video_codec.lower() in CM else int(video_codec)
-            if cc == 20:
+            if cc == 20:  # auto 映射为 20，需尝试具体编码
                 for pr in (7, 12, 13):
-                    if pr in cset: cc = pr; break
-            if cc not in cset and cset: cc = cset[0]
+                    if pr in cset:
+                        cc = pr
+                        break
+            if cc not in cset and cset:
+                cc = cset[0]
             v = next((z for z in vn if int(z.get('id', 0)) == vq and int(z.get('codecid', 0)) == cc), None)
-            if not v: raise E('no matching video stream')
+            if not v:
+                raise E('no matching video stream')
             core.logger.debug(f"选择视频流，质量ID: {vq}, 编码ID: {cc}")
+
+            # 根据用户参数选择音频流（修复点：使用 audio_quality）
+            aq = qpick([int(z.get('id', 0)) for z in an if z.get('id')], audio_quality, AQ)
+            a = next((z for z in an if int(z.get('id', 0)) == aq), None)
+            if not a:
+                raise E('no matching audio stream')
+            core.logger.debug(f"选择音频流，质量ID: {aq}")
             vf = output_dir / f"{bn}.video.m4s"
             core.logger.info(f"开始下载视频流到: {vf}")
             video_path = await async_dl(c, urls(v), vf, e['ref'], 'video')
@@ -661,6 +679,12 @@ async def download_video(
             await clean_download_files(output_dir, bn)
             return {"success": True, "file": sandbox_video, "video_file": sandbox_video, "audio_file": sandbox_audio, "msg": "视频和音频已发送"}
         elif t in ('FLV', 'MP4'):
+            if video_quality != 'auto' and int(video_quality) != 0:
+                d = await play(c, e, int(video_quality))
+                # 验证返回的质量是否符合预期
+                accept = d.get('accept_quality', [])
+                if int(video_quality) not in accept:
+                    core.logger.warning(f"请求的质量 {video_quality} 不可用，将使用返回的默认质量")
             durl = d.get('durl') or ([x.get('durl', [{}])[0] for x in d.get('durls', []) if x.get('durl')] if d.get('durls') else [])
             if not durl: raise E('no durl stream')
             ex = 'flv' if t == 'FLV' else 'mp4'
