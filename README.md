@@ -10,7 +10,7 @@
 
 ## 简介
 
-本插件为 Nekro Agent 提供 Bilibili 视频资源解析与下载能力。当 Agent 需要获取 Bilibili 视频内容、分析视频信息或下载视频文件时，可以调用此插件。插件支持多种视频格式（DASH、FLV、MP4）和清晰度选择（徐填写SESSDATA配置，附带风险！详见下文），并内置下载限流机制。
+本插件为 Nekro Agent 提供 Bilibili 视频资源解析与下载能力。当 Agent 需要获取 Bilibili 视频内容、分析视频信息或下载视频文件时，可以调用此插件。插件支持多种视频格式（DASH、FLV、MP4）和清晰度选择（徐填写SESSDATA配置，附带风险！详见下文(尚未完工被隐藏)），并内置下载限流机制。
 建议搭配:
 
 - **[nekro_plugin_mcp_connect](https://github.com/zxjwzn/nekro_plugin_mcp_connect/)**：MCP 工具插件，对mcp服务进行转换。
@@ -57,7 +57,7 @@
 | 配置项 | 类型 | 默认值 | 描述 |
 | -------- | ------ | -------- | ------ |
 | `filename_template` | str | `"{title}"` | 下载文件的命名模板，可用变量如`{title}`、`{bvid}`、`{index}`等 |
-| `sessdata` | str | `""` | B站登录凭证 SESSDATA，从浏览器Cookie获取，用于获取更高清晰度（如1080P、4K）。 |
+| `sessdata` | str | `""` | B站登录凭证 SESSDATA，从浏览器Cookie获取，用于获取更高清晰度（如1080P、4K）。(尚未完工被隐藏) |
 | `video_quality` | str | `"auto"` | 默认视频清晰度ID，如auto、127、120等 |
 | `audio_quality` | str | `"auto"` | 默认音频清晰度ID，如auto、30280等 |
 | `video_codec` | str | `"auto"` | 默认视频编码，如auto、avc、hevc、av1等 |
@@ -114,7 +114,7 @@
 ## 潜在风险
 
 1. **自动清理风险**：插件默认启用自动清理功能（`enable_cleanup: true`），会在下载完成后自动删除临时文件（m4a、m4s、mp4等）。如需保留这些文件，请在配置中禁用此功能。请注意，清理操作不可逆，重要文件请及时备份。切勿将重要文件放入 `{nekro-agent数据文件夹}/sandboxes/{聊天频道}/downloads` 文件夹内，以免发生意外删除。
-2. **账号被盗风险**：配置文件中`{B站登录凭证 SESSDATA}`字段内容泄露可能导致账号被盗！
+2. **账号被盗风险**：配置文件中`{B站登录凭证 SESSDATA}`字段内容泄露可能导致账号被盗！(尚未完工被隐藏)
 
 ## 注意事项
 
