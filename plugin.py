@@ -146,34 +146,6 @@ def audios(dash):
             y=dict(f); y['id']=y.get('id') or 30251; a.append(y)
     return a
 
-def make_limit_key(prefix: str, chat_key: str) -> str:
-    """生成限流键名，确保不超过32个字符限制。
-    
-    Args:
-        prefix: 键前缀，如 'limit:daily:'
-        chat_key: 频道标识符
-        
-    Returns:
-        缩短后的键名
-    """
-    # 如果总长度不超过32，直接使用
-    full_key = f"{prefix}{chat_key}"
-    if len(full_key) <= 32:
-        return full_key
-    
-    # 否则使用前缀 + MD5哈希的前8个字符
-    # 使用更短的前缀映射
-    prefix_map = {
-        'limit:daily:': 'ld:',
-        'limit:hourly:': 'lh:',
-        'limit:daily_start:': 'lds:',
-        'limit:hourly_start:': 'lhs:'
-    }
-    short_prefix = prefix_map.get(prefix, prefix[:3] + ':')
-    hash_part = md5(chat_key.encode()).hexdigest()[:8]
-    return f"{short_prefix}{hash_part}"
-
-
 plugin = NekroPlugin(
     name="BiliDown",
     module_name="bilidown_plugin",
@@ -297,36 +269,39 @@ async def probe(_ctx: AgentCtx, url: str) -> dict:
     """
     core.logger.info(f"开始探测B站资源，URL: {url}, 频道: {_ctx.from_chat_key}")
     c = C()
-    # 限流统计逻辑
-    # 限流作用域：按频道（chat_key）统计
+    # ---------- 限流统计逻辑 ----------
     now = int(time.time())
     cfg = plugin.get_config()
     chat_key = str(_ctx.from_chat_key)
-    # KV存储key - 使用缩短的键名以避免超过32字符限制
-    daily_key = make_limit_key('limit:daily:', chat_key)
-    hourly_key = make_limit_key('limit:hourly:', chat_key)
-    daily_start_key = make_limit_key('limit:daily_start:', chat_key)
-    hourly_start_key = make_limit_key('limit:hourly_start:', chat_key)
-    # 获取当前统计
-    daily_count = await plugin.store.get(daily_key) or 0
-    hourly_count = await plugin.store.get(hourly_key) or 0
-    daily_start = await plugin.store.get(daily_start_key) or 0
-    hourly_start = await plugin.store.get(hourly_start_key) or 0
+
+    # 获取当前统计（框架自动按 chat_key 隔离）
+    daily_str = await plugin.store.get(chat_key=chat_key, store_key="limit:daily")
+    hourly_str = await plugin.store.get(chat_key=chat_key, store_key="limit:hourly")
+    daily_start_str = await plugin.store.get(chat_key=chat_key, store_key="limit:daily_start")
+    hourly_start_str = await plugin.store.get(chat_key=chat_key, store_key="limit:hourly_start")
+
+    daily_count = int(daily_str) if daily_str is not None else 0
+    hourly_count = int(hourly_str) if hourly_str is not None else 0
+    daily_start = int(daily_start_str) if daily_start_str is not None else 0
+    hourly_start = int(hourly_start_str) if hourly_start_str is not None else 0
+
     # 计算当前时间段
     t_struct = time.localtime(now)
     day_start = int(time.mktime((t_struct.tm_year, t_struct.tm_mon, t_struct.tm_mday, 0, 0, 0, 0, 0, 0)))
     hour_start = int(time.mktime((t_struct.tm_year, t_struct.tm_mon, t_struct.tm_mday, t_struct.tm_hour, 0, 0, 0, 0, 0)))
+
     # 超过起止时间段则重置
     if daily_start != day_start:
         core.logger.debug(f"每日限流重置，旧起始时间: {daily_start}, 新起始时间: {day_start}")
-        await plugin.store.set(daily_key, 0)
-        await plugin.store.set(daily_start_key, day_start)
+        await plugin.store.set(chat_key=chat_key, store_key="limit:daily", value="0")
+        await plugin.store.set(chat_key=chat_key, store_key="limit:daily_start", value=str(day_start))
         daily_count = 0
     if hourly_start != hour_start:
         core.logger.debug(f"每小时限流重置，旧起始时间: {hourly_start}, 新起始时间: {hour_start}")
-        await plugin.store.set(hourly_key, 0)
-        await plugin.store.set(hourly_start_key, hour_start)
+        await plugin.store.set(chat_key=chat_key, store_key="limit:hourly", value="0")
+        await plugin.store.set(chat_key=chat_key, store_key="limit:hourly_start", value=str(hour_start))
         hourly_count = 0
+
     # 限流判断
     if cfg.enable_limit:
         mode = getattr(cfg, 'limit_mode', 'both')
@@ -345,6 +320,8 @@ async def probe(_ctx: AgentCtx, url: str) -> dict:
             if hourly_count >= cfg.max_hourly_downloads:
                 core.logger.warning(f"频道 {chat_key} 已达每小时下载上限 {hourly_count}/{cfg.max_hourly_downloads}")
                 return {"success": False, "msg": f"已达每小时下载上限({cfg.max_hourly_downloads})，请稍后再试。"}
+    # ---------- 限流逻辑结束 ----------
+
     try:
         core.logger.debug(f"开始解析URL: {url}")
         x = await parse_ctx(c, url)
@@ -527,36 +504,39 @@ async def download_video(
     """
     core.logger.info(f"开始下载视频，URL: {url}, 频道: {_ctx.from_chat_key}, 分集: {episode}")
     c = C()
-    # 限流统计逻辑
-    # 限流作用域：按频道（chat_key）统计
+    # ---------- 限流统计逻辑 ----------
     now = int(time.time())
     cfg = plugin.get_config()
     chat_key = str(_ctx.from_chat_key)
-    # KV存储key - 使用缩短的键名以避免超过32字符限制
-    daily_key = make_limit_key('limit:daily:', chat_key)
-    hourly_key = make_limit_key('limit:hourly:', chat_key)
-    daily_start_key = make_limit_key('limit:daily_start:', chat_key)
-    hourly_start_key = make_limit_key('limit:hourly_start:', chat_key)
-    # 获取当前统计
-    daily_count = await plugin.store.get(daily_key) or 0
-    hourly_count = await plugin.store.get(hourly_key) or 0
-    daily_start = await plugin.store.get(daily_start_key) or 0
-    hourly_start = await plugin.store.get(hourly_start_key) or 0
+
+    # 获取当前统计（框架自动按 chat_key 隔离）
+    daily_str = await plugin.store.get(chat_key=chat_key, store_key="limit:daily")
+    hourly_str = await plugin.store.get(chat_key=chat_key, store_key="limit:hourly")
+    daily_start_str = await plugin.store.get(chat_key=chat_key, store_key="limit:daily_start")
+    hourly_start_str = await plugin.store.get(chat_key=chat_key, store_key="limit:hourly_start")
+
+    daily_count = int(daily_str) if daily_str is not None else 0
+    hourly_count = int(hourly_str) if hourly_str is not None else 0
+    daily_start = int(daily_start_str) if daily_start_str is not None else 0
+    hourly_start = int(hourly_start_str) if hourly_start_str is not None else 0
+
     # 计算当前时间段
     t_struct = time.localtime(now)
     day_start = int(time.mktime((t_struct.tm_year, t_struct.tm_mon, t_struct.tm_mday, 0, 0, 0, 0, 0, 0)))
     hour_start = int(time.mktime((t_struct.tm_year, t_struct.tm_mon, t_struct.tm_mday, t_struct.tm_hour, 0, 0, 0, 0, 0)))
+
     # 超过起止时间段则重置
     if daily_start != day_start:
         core.logger.debug(f"每日限流重置，旧起始时间: {daily_start}, 新起始时间: {day_start}")
-        await plugin.store.set(daily_key, 0)
-        await plugin.store.set(daily_start_key, day_start)
+        await plugin.store.set(chat_key=chat_key, store_key="limit:daily", value="0")
+        await plugin.store.set(chat_key=chat_key, store_key="limit:daily_start", value=str(day_start))
         daily_count = 0
     if hourly_start != hour_start:
         core.logger.debug(f"每小时限流重置，旧起始时间: {hourly_start}, 新起始时间: {hour_start}")
-        await plugin.store.set(hourly_key, 0)
-        await plugin.store.set(hourly_start_key, hour_start)
+        await plugin.store.set(chat_key=chat_key, store_key="limit:hourly", value="0")
+        await plugin.store.set(chat_key=chat_key, store_key="limit:hourly_start", value=str(hour_start))
         hourly_count = 0
+
     # 限流判断
     if cfg.enable_limit:
         mode = getattr(cfg, 'limit_mode', 'both')
@@ -575,7 +555,8 @@ async def download_video(
             if hourly_count >= cfg.max_hourly_downloads:
                 core.logger.warning(f"频道 {chat_key} 已达每小时下载上限 {hourly_count}/{cfg.max_hourly_downloads}")
                 return {"success": False, "msg": f"已达每小时下载上限({cfg.max_hourly_downloads})，请稍后再试。"}
-    
+    # ---------- 限流逻辑结束 ----------
+
     # 使用官方推荐的插件共享目录
     output_dir = _ctx.fs.shared_path / "downloads"
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -642,7 +623,7 @@ async def download_video(
             core.logger.info(f"开始下载音频流到: {af}")
             audio_path = await async_dl(c, urls(a), af, e['ref'], 'audio')
             core.logger.info(f"音频下载完成: {audio_path}")
-            
+
             # 检查是否启用合并
             if cfg.enable_merge_streams:
                 try:
@@ -654,8 +635,8 @@ async def download_video(
                     core.logger.info(f"发送合并文件到频道: {sandbox_merged}")
                     await _ctx.send_file(sandbox_merged)
                     # 下载成功，更新统计
-                    await plugin.store.set(daily_key, daily_count+1)
-                    await plugin.store.set(hourly_key, hourly_count+1)
+                    await plugin.store.set(chat_key=chat_key, store_key="limit:daily", value=str(daily_count+1))
+                    await plugin.store.set(chat_key=chat_key, store_key="limit:hourly", value=str(hourly_count+1))
                     core.logger.info(f"下载成功，更新限流统计，每日: {daily_count+1}/{cfg.max_daily_downloads}, 每小时: {hourly_count+1}/{cfg.max_hourly_downloads}")
                     # 清理临时文件
                     await clean_download_files(output_dir, bn)
@@ -664,7 +645,7 @@ async def download_video(
                     core.logger.error(f"合并失败，回退到单独发送: {str(merge_ex)}", exc_info=True)
                     # 继续执行单独发送逻辑
                     pass
-            
+
             # 未启用合并或合并失败，发送单独的音视频文件
             sandbox_video = await _ctx.fs.mixed_forward_file(video_path, file_name=vf.name)
             sandbox_audio = await _ctx.fs.mixed_forward_file(audio_path, file_name=af.name)
@@ -673,8 +654,8 @@ async def download_video(
             await _ctx.send_file(sandbox_video)
             await _ctx.send_file(sandbox_audio)
             # 下载成功，更新统计
-            await plugin.store.set(daily_key, daily_count+1)
-            await plugin.store.set(hourly_key, hourly_count+1)
+            await plugin.store.set(chat_key=chat_key, store_key="limit:daily", value=str(daily_count+1))
+            await plugin.store.set(chat_key=chat_key, store_key="limit:hourly", value=str(hourly_count+1))
             core.logger.info(f"下载成功，更新限流统计，每日: {daily_count+1}/{cfg.max_daily_downloads}, 每小时: {hourly_count+1}/{cfg.max_hourly_downloads}")
             # 清理临时文件
             await clean_download_files(output_dir, bn)
@@ -692,8 +673,8 @@ async def download_video(
                 core.logger.info(f"发送文件到频道: {sandbox_path}")
                 await _ctx.send_file(sandbox_path)
                 # 下载成功，更新统计
-                await plugin.store.set(daily_key, daily_count+1)
-                await plugin.store.set(hourly_key, hourly_count+1)
+                await plugin.store.set(chat_key=chat_key, store_key="limit:daily", value=str(daily_count+1))
+                await plugin.store.set(chat_key=chat_key, store_key="limit:hourly", value=str(hourly_count+1))
                 core.logger.info(f"下载成功，更新限流统计，每日: {daily_count+1}/{cfg.max_daily_downloads}, 每小时: {hourly_count+1}/{cfg.max_hourly_downloads}")
                 # 清理临时文件
                 await clean_download_files(output_dir, bn)
@@ -707,8 +688,8 @@ async def download_video(
                 core.logger.info(f"发送文件到频道: {sandbox_path}")
                 await _ctx.send_file(sandbox_path)
                 # 下载成功，更新统计
-                await plugin.store.set(daily_key, daily_count+1)
-                await plugin.store.set(hourly_key, hourly_count+1)
+                await plugin.store.set(chat_key=chat_key, store_key="limit:daily", value=str(daily_count+1))
+                await plugin.store.set(chat_key=chat_key, store_key="limit:hourly", value=str(hourly_count+1))
                 core.logger.info(f"下载成功，更新限流统计，每日: {daily_count+1}/{cfg.max_daily_downloads}, 每小时: {hourly_count+1}/{cfg.max_hourly_downloads}")
                 # 清理临时文件
                 await clean_download_files(output_dir, bn)
