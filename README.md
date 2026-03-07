@@ -49,7 +49,7 @@
 插件提供丰富的配置选项，可通过 Nekro Agent 管理界面进行配置：
 
 | 配置项 | 类型 | 默认值 | 描述 |
-|--------|------|--------|------|
+| -------- | ------ | -------- | ------ |
 | `filename_template` | str | `"{title}"` | 下载文件的命名模板，可用变量如`{title}`、`{bvid}`、`{index}`等 |
 | `video_quality` | str | `"auto"` | 默认视频清晰度ID，如auto、127、120等 |
 | `audio_quality` | str | `"auto"` | 默认音频清晰度ID，如auto、30280等 |
@@ -66,11 +66,13 @@
 该插件基于 Bilibili 官方 API 和 WBI 签名机制实现，支持以下功能：
 
 ### 支持的URL类型
+
 - 普通视频：BV号、av号
 - 番剧：ep号、ss号
 - 短链：b23.tv、bili2233.cn
 
 ### 支持的流类型
+
 1. **DASH流**：高质量音视频分离，支持多种清晰度和编码
    - 视频：H.264/AVC、H.265/HEVC、AV1
    - 音频：普通音频、杜比音效、FLAC无损
@@ -78,18 +80,21 @@
 3. **MP4流**：直接下载的MP4文件
 
 ### 限流机制
+
 - 基于频道的下载次数限制
 - 支持每日和每小时限流
 - 自动重置计数周期
 - 使用KV存储持久化计数
 
 ### 文件处理
+
 - 自动创建安全的下载目录
 - 支持音视频合并（需要ffmpeg）
 - 自动清理临时文件
 - 安全的沙盒文件转发
 
 ### 错误处理
+
 - 详细的日志记录
 - 友好的错误信息返回
 - 镜像下载失败自动重试
@@ -105,14 +110,16 @@
 2. **版权保护**：仅限个人学习和研究使用，请遵守相关法律法规
 3. **存储空间**：下载的文件存储在插件共享目录，请注意磁盘空间
 4. **网络要求**：需要稳定的网络连接以下载视频文件
-5. **ffmpeg依赖**：如需合并音视频流，需使用项目中Dockerfile构建带有ffmpeg的nekro-agent镜像（注意不是sandbox镜像！）
+5. **自动清理风险**：插件默认启用自动清理功能（`enable_cleanup: true`），会在下载完成后自动删除临时文件（m4a、m4s、mp4等）。如需保留这些文件，请在配置中禁用此功能。请注意，清理操作不可逆，重要文件请及时备份。切勿将重要文件放入 `{nekro-agent数据文件夹}/sandboxes/{聊天频道}/downloads` 文件夹内，以免发生意外删除。
+6. **ffmpeg依赖**：如需合并音视频流，需使用项目中Dockerfile构建带有ffmpeg的nekro-agent镜像（注意不是sandbox镜像！）
 
-    ### Docker 镜像构建
+   ### Docker 镜像构建
 
     项目提供了 Dockerfile 用于构建包含 ffmpeg 的 Nekro Agent 镜像。构建命令如下：
 
     ```bash
-    docker build -t nekro-agent-ffmpeg:latest -f bilidown_plugin/Dockerfile .
+    cd /Dockerfile/所在/位置
+    docker build -t nekro-agent-ffmpeg:latest .
     ```
 
     **使用步骤：**
@@ -122,6 +129,7 @@
     4. 重启容器使更改生效
 
     **示例 docker-compose.yml 修改：**
+
     ```yaml
     services:
       nekro-agent:

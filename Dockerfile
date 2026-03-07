@@ -1,3 +1,4 @@
+# 构建命令： docker build -t nekro-agent-ffmpeg:latest -f bilidown_plugin/Dockerfile .
 FROM kromiose/nekro-agent:latest
 WORKDIR /app
 RUN uv sync
