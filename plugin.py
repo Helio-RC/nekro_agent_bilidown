@@ -168,7 +168,7 @@ plugin = NekroPlugin(
     name="BiliDown",
     module_name="bilidown_plugin",
     description="Bilibili 资源解析与下载。",
-    version="1.0.0",
+    version="1.0.1",
     author="Helio_RC",
     url="https://github.com/Helio-RC/nekro_agent-bilidown"
 )
