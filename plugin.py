@@ -192,7 +192,7 @@ class BiliDownConfig(ConfigBase):
         default="",
         title="B站登录凭证 SESSDATA",
         description="获取方法：登录B站网页，按F12打开开发者工具，在「应用程序」→「Cookie」中找到 SESSDATA 的值，复制填入插。用于登录账号获取更高清晰度（如1080P、4K）。",
-        json_schema_extra=ExtraField(placeholder="请填入SESSDATA值").model_dump()
+        json_schema_extra=ExtraField(is_hidden=True,is_secret=True, placeholder="请填入SESSDATA值").model_dump()
     )
     video_quality: str = Field(
         default="auto",
