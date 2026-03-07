@@ -11,6 +11,10 @@
 ## 简介
 
 本插件为 Nekro Agent 提供 Bilibili 视频资源解析与下载能力。当 Agent 需要获取 Bilibili 视频内容、分析视频信息或下载视频文件时，可以调用此插件。插件支持多种视频格式（DASH、FLV、MP4）和清晰度选择（然而还没实现cookies登录，auto已经是最高画质了），并内置下载限流机制。
+建议搭配:
+
+- **[nekro_plugin_mcp_connect](https://github.com/zxjwzn/nekro_plugin_mcp_connect/)**：MCP 工具插件，对mcp服务进行转换。
+- **[mcp-server-bilibili-js](https://github.com/iflow-mcp/acuvity-mcp-servers-registry/tree/main/mcp-server-bilibili-js/docker/)**：这是一个基于 Model Context Protocol (MCP) 的 B站视频搜索服务器。该服务器提供了简单的 API 接口，允许用户搜索 B站 的视频内容。。
 
 ## 何意谓
 
