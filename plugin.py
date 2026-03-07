@@ -225,19 +225,19 @@ class BiliDownConfig(ConfigBase):
     limit_mode: str = Field(
         default="both",
         title="限流模式",
-        description="选择限流方式：仅每日、仅每时、每日+每时。",
+        description="选择限流方式：仅每日、仅每时、每日+每时。可选值：'daily', 'hourly', 'both'",
         json_schema_extra=ExtraField(
             overridable=False
         ).model_dump(),
     )  # 可选值：'daily', 'hourly', 'both'
     max_daily_downloads: int = Field(
-        default=10,
+        default=15,
         title="每日最大下载次数",
         description="每个频道每日允许的最大下载次数。",
         json_schema_extra=ExtraField().model_dump()
     )
     max_hourly_downloads: int = Field(
-        default=3,
+        default=5,
         title="每小时最大下载次数",
         description="每个频道每小时允许的最大下载次数。",
         json_schema_extra=ExtraField().model_dump()
