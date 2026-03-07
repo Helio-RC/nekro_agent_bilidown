@@ -408,7 +408,7 @@ async def async_dl(c:C, ul:list, out:Path, ref:str, label:str):
     raise E(f"all mirrors failed for {label}: {last}")
 
 
-FFMPEG_PATH = "/app/plugins/packages/bilidown_plugin/ffmpeg/ffmpeg"
+FFMPEG_PATH = Path(__file__).parent / "ffmpeg" / "ffmpeg"
 async def merge_with_ffmpeg(video_path: Path, audio_path: Path, output_path: Path) -> str:
     # 检查输入文件是否存在
     if not video_path.exists():
