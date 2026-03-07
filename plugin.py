@@ -37,19 +37,35 @@ def qpick(av:list,req:str,pri:list)->int:
     return lo[0] if lo else av[0]
 
 class C:
-    def __init__(self,s=''):
-        self.sess = aiohttp.ClientSession(headers={'User-Agent':UA})
+    def __init__(self, cookie_str=''):
+        self.sess = aiohttp.ClientSession(headers={'User-Agent': UA})
         self.k = None
-        self.cookie = s
+        self.cookies = self._parse_cookies(cookie_str)   # 解析完整 Cookie 为字典
+
+    def _parse_cookies(self, cookie_str: str) -> dict:
+        """解析 'key1=value1; key2=value2' 格式的 Cookie 字符串为字典"""
+        cookies = {}
+        if not cookie_str:
+            return cookies
+        for part in cookie_str.split(';'):
+            part = part.strip()
+            if not part or '=' not in part:
+                continue
+            key, value = part.split('=', 1)
+            cookies[key.strip()] = value.strip()
+        return cookies
 
     async def close(self):
         await self.sess.close()
 
     async def _ensure_wbi_key(self):
-        """异步获取 WBI 密钥"""
+        """异步获取 WBI 密钥（携带 Cookies 以保持登录态）"""
         if self.k:
             return
-        async with self.sess.get('https://api.bilibili.com/x/web-interface/nav') as resp:
+        async with self.sess.get(
+            'https://api.bilibili.com/x/web-interface/nav',
+            cookies=self.cookies or None
+        ) as resp:
             data = await resp.json()
         nav = data.get('data', {})
         w = nav.get('wbi_img', {})
@@ -72,30 +88,42 @@ class C:
         q['w_rid'] = md5((urllib.parse.urlencode(q) + m).encode()).hexdigest()
         return q
 
-    async def r(self,m,u,**kw):
-        h={'User-Agent':UA}; h.update(kw.pop('headers',{}) or {})
-        cookies = {'SESSDATA': self.cookie} if self.cookie else None
-        async with self.sess.request(m,u,headers=h,timeout=20,cookies=cookies,**kw) as resp:
+    async def r(self, m, u, **kw):
+        h = {'User-Agent': UA}
+        h.update(kw.pop('headers', {}) or {})
+        async with self.sess.request(
+            m, u,
+            headers=h,
+            timeout=20,
+            cookies=self.cookies or None,   # 携带完整 Cookies
+            **kw
+        ) as resp:
             resp.raise_for_status()
             return resp
 
-    async def j(self,u,p=None,h=None,sig=False,path=None):
+    async def j(self, u, p=None, h=None, sig=False, path=None):
         p = p or {}
         if sig:
-            p = await self.sign(dict(p))   # 改为异步等待
-        async with self.sess.get(u,params=p,headers=h,timeout=20) as resp:
+            p = await self.sign(dict(p))
+        async with self.sess.get(
+            u,
+            params=p,
+            headers=h,
+            timeout=20,
+            cookies=self.cookies or None     # 携带完整 Cookies
+        ) as resp:
             d = await resp.json()
-        if d.get('code',0)!=0:
+        if d.get('code', 0) != 0:
             raise E(f"api error {d.get('code')}: {d.get('message') or d.get('msg')}")
         n = d
         for k in (path or []):
             n = n[k]
         return n
 
-    async def expand(self,u:str)->str:
+    async def expand(self, u: str) -> str:
         h = urllib.parse.urlparse(u).netloc.lower()
         if 'b23.tv' in h or 'bili2233.cn' in h:
-            async with self.sess.get(u,allow_redirects=True) as resp:
+            async with self.sess.get(u, allow_redirects=True, cookies=self.cookies or None) as resp:
                 return str(resp.url)
         return u
 
@@ -188,11 +216,15 @@ class BiliDownConfig(ConfigBase):
         description="下载文件的命名模板，可用变量如{title}、{bvid}、{index}等。",
         json_schema_extra=ExtraField(placeholder="{title}").model_dump()
     )
-    sessdata: str = Field(
+    cookies: str = Field(
         default="",
-        title="B站登录凭证 SESSDATA",
-        description="获取方法：登录B站网页，按F12打开开发者工具，在「应用程序」→「Cookie」中找到 SESSDATA 的值，复制填入插。用于登录账号获取更高清晰度（如1080P、4K）。",
-        json_schema_extra=ExtraField(placeholder="请填入SESSDATA值").model_dump()
+        title="B站登录凭证 (完整 Cookie)",
+        description="从浏览器复制完整的 Cookie 字符串（包含 SESSDATA、buvid3、DedeUserID 等），用于登录账号获取更高清晰度。",
+        json_schema_extra=ExtraField(
+            is_secret=True,
+            is_textarea=True,
+            placeholder="粘贴完整的 Cookie 字符串"
+        ).model_dump()
     )
     video_quality: str = Field(
         default="auto",
@@ -345,7 +377,7 @@ async def probe(_ctx: AgentCtx, url: str) -> dict:
                 return {"error": f"已达每小时下载上限({cfg.max_hourly_downloads})，请稍后再试。"}
     # ---------- 限流逻辑结束 ----------
 
-    c = C(s=cfg.sessdata)   # 限流通过后才创建会话
+    c = C(cookie_str=cfg.cookies)   # 限流通过后才创建会话
 
     try:
         core.logger.debug(f"开始解析URL: {url}")
@@ -575,7 +607,7 @@ async def download_video(
                 return {"success": False, "msg": f"已达每小时下载上限({cfg.max_hourly_downloads})，请稍后再试。"}
     # ---------- 限流逻辑结束 ----------
 
-    c = C(s=cfg.sessdata)   # 限流通过后才创建会话
+    c = C(cookie_str=cfg.cookies)   # 限流通过后才创建会话
 
     # 使用官方推荐的插件共享目录
     output_dir = _ctx.fs.shared_path / "downloads"
