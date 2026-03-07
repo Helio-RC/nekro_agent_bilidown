@@ -39,43 +39,58 @@ def qpick(av:list,req:str,pri:list)->int:
 class C:
     def __init__(self,s=''):
         self.sess = aiohttp.ClientSession(headers={'User-Agent':UA})
-        self.k=None
+        self.k = None
         self.cookie = s
+
     async def close(self):
         await self.sess.close()
+
+    async def _ensure_wbi_key(self):
+        """异步获取 WBI 密钥"""
+        if self.k:
+            return
+        async with self.sess.get('https://api.bilibili.com/x/web-interface/nav') as resp:
+            data = await resp.json()
+        nav = data.get('data', {})
+        w = nav.get('wbi_img', {})
+        a = w.get('img_url', '').rsplit('/', 1)[-1].split('.')[0]
+        b = w.get('sub_url', '').rsplit('/', 1)[-1].split('.')[0]
+        if not a or not b:
+            raise E('cannot get wbi key')
+        self.k = (a, b)
+
+    async def sign(self, p):
+        """异步签名"""
+        await self._ensure_wbi_key()
+        s = self.k[0] + self.k[1]
+        m = ''.join(s[i] for i in MIX)[:32]
+        p['wts'] = int(time.time())
+        q = {k: ''.join(ch for ch in str(v) if ch not in "!'()*") for k, v in sorted(p.items())}
+        q['w_rid'] = md5((urllib.parse.urlencode(q) + m).encode()).hexdigest()
+        return q
+
     async def r(self,m,u,**kw):
         h={'User-Agent':UA}; h.update(kw.pop('headers',{}) or {})
         cookies = {'SESSDATA': self.cookie} if self.cookie else None
         async with self.sess.request(m,u,headers=h,timeout=20,cookies=cookies,**kw) as resp:
             resp.raise_for_status()
             return resp
+
     async def j(self,u,p=None,h=None,sig=False,path=None):
-        p=p or {}
-        if sig: p=self.sign(dict(p))
+        p = p or {}
+        if sig:
+            p = await self.sign(dict(p))   # 改为异步等待
         async with self.sess.get(u,params=p,headers=h,timeout=20) as resp:
-            d=await resp.json()
-        if d.get('code',0)!=0: raise E(f"api error {d.get('code')}: {d.get('message') or d.get('msg')}")
-        n=d
-        for k in (path or []): n=n[k]
+            d = await resp.json()
+        if d.get('code',0)!=0:
+            raise E(f"api error {d.get('code')}: {d.get('message') or d.get('msg')}")
+        n = d
+        for k in (path or []):
+            n = n[k]
         return n
-    def sign(self,p):
-        if not self.k:
-            # 这里同步请求，实际可优化为异步
-            import requests
-            nav=requests.get('https://api.bilibili.com/x/web-interface/nav',headers={'User-Agent':UA}).json().get('data',{})
-            w=nav.get('wbi_img',{})
-            a=w.get('img_url','').rsplit('/',1)[-1].split('.')[0]
-            b=w.get('sub_url','').rsplit('/',1)[-1].split('.')[0]
-            if not a or not b: raise E('cannot get wbi key')
-            self.k=(a,b)
-        s=self.k[0]+self.k[1]
-        m=''.join(s[i] for i in MIX)[:32]
-        p['wts']=int(time.time())
-        q={k:''.join(ch for ch in str(v) if ch not in "!'()*") for k,v in sorted(p.items())}
-        q['w_rid']=md5((urllib.parse.urlencode(q)+m).encode()).hexdigest()
-        return q
+
     async def expand(self,u:str)->str:
-        h=urllib.parse.urlparse(u).netloc.lower()
+        h = urllib.parse.urlparse(u).netloc.lower()
         if 'b23.tv' in h or 'bili2233.cn' in h:
             async with self.sess.get(u,allow_redirects=True) as resp:
                 return str(resp.url)
@@ -273,12 +288,12 @@ async def probe(_ctx: AgentCtx, url: str) -> dict:
             }
         出错时返回：{'error': str}
     """
-    core.logger.info(f"开始探测B站资源，URL: {url}, 频道: {_ctx.from_chat_key}")                   # 传入 SESSDATA
+    core.logger.info(f"开始探测B站资源，URL: {url}, 频道: {_ctx.from_chat_key}")
     # ---------- 限流统计逻辑 ----------
     now = int(time.time())
     cfg = plugin.get_config()
     chat_key = str(_ctx.from_chat_key)
-    
+
     # 获取当前统计（框架自动按 chat_key 隔离）
     daily_str = await plugin.store.get(chat_key=chat_key, store_key="limit:daily")
     hourly_str = await plugin.store.get(chat_key=chat_key, store_key="limit:hourly")
@@ -307,27 +322,27 @@ async def probe(_ctx: AgentCtx, url: str) -> dict:
         await plugin.store.set(chat_key=chat_key, store_key="limit:hourly_start", value=str(hour_start))
         hourly_count = 0
 
-    # 限流判断
+    # 限流判断（统一返回 error 键）
     if cfg.enable_limit:
         mode = getattr(cfg, 'limit_mode', 'both')
         if mode == 'daily':
             if daily_count >= cfg.max_daily_downloads:
-                core.logger.error(f"频道 {chat_key} 已达每日下载上限 {daily_count}/{cfg.max_daily_downloads}")
-                return {"success": False, "msg": f"已达每日下载上限({cfg.max_daily_downloads})，请明天再试。"}
+                core.logger.warning(f"频道 {chat_key} 已达每日下载上限 {daily_count}/{cfg.max_daily_downloads}")
+                return {"error": f"已达每日下载上限({cfg.max_daily_downloads})，请明天再试。"}
         elif mode == 'hourly':
             if hourly_count >= cfg.max_hourly_downloads:
-                core.logger.error(f"频道 {chat_key} 已达每小时下载上限 {hourly_count}/{cfg.max_hourly_downloads}")
-                return {"success": False, "msg": f"已达每小时下载上限({cfg.max_hourly_downloads})，请稍后再试。"}
+                core.logger.warning(f"频道 {chat_key} 已达每小时下载上限 {hourly_count}/{cfg.max_hourly_downloads}")
+                return {"error": f"已达每小时下载上限({cfg.max_hourly_downloads})，请稍后再试。"}
         else:  # both
             if daily_count >= cfg.max_daily_downloads:
-                core.logger.error(f"频道 {chat_key} 已达每日下载上限 {daily_count}/{cfg.max_daily_downloads}")
-                return {"success": False, "msg": f"已达每日下载上限({cfg.max_daily_downloads})，请明天再试。"}
+                core.logger.warning(f"频道 {chat_key} 已达每日下载上限 {daily_count}/{cfg.max_daily_downloads}")
+                return {"error": f"已达每日下载上限({cfg.max_daily_downloads})，请明天再试。"}
             if hourly_count >= cfg.max_hourly_downloads:
-                core.logger.error(f"频道 {chat_key} 已达每小时下载上限 {hourly_count}/{cfg.max_hourly_downloads}")
-                return {"success": False, "msg": f"已达每小时下载上限({cfg.max_hourly_downloads})，请稍后再试。"}
+                core.logger.warning(f"频道 {chat_key} 已达每小时下载上限 {hourly_count}/{cfg.max_hourly_downloads}")
+                return {"error": f"已达每小时下载上限({cfg.max_hourly_downloads})，请稍后再试。"}
     # ---------- 限流逻辑结束 ----------
-    
-    c = C(s=cfg.sessdata)
+
+    c = C(s=cfg.sessdata)   # 限流通过后才创建会话
 
     try:
         core.logger.debug(f"开始解析URL: {url}")
@@ -456,10 +471,9 @@ async def clean_download_files(output_dir: Path, filename_prefix: str):
                 core.logger.debug(f"已删除临时文件: {file_path}")
                 files_to_delete.append(file_path)
             except Exception as e:
-                core.logger.error(f"删除文件失败 {file_path}: {e}")
+                core.logger.warning(f"删除文件失败 {file_path}: {e}")
     
     # 同时检查可能的变体（如 .mp4 对应 FLV/MP4 流）
-    # 对于 FLV/MP4 流，文件可能是 {bn}.flv 或 {bn}.mp4
     for ext in ['.flv', '.mp4']:
         file_path = output_dir / f"{filename_prefix}{ext}"
         if file_path.exists():
@@ -468,7 +482,7 @@ async def clean_download_files(output_dir: Path, filename_prefix: str):
                 core.logger.debug(f"已删除临时文件: {file_path}")
                 files_to_delete.append(file_path)
             except Exception as e:
-                core.logger.error(f"删除文件失败 {file_path}: {e}")
+                core.logger.warning(f"删除文件失败 {file_path}: {e}")
     
     if files_to_delete:
         core.logger.info(f"清理完成，共删除 {len(files_to_delete)} 个临时文件")
@@ -543,22 +557,22 @@ async def download_video(
         mode = getattr(cfg, 'limit_mode', 'both')
         if mode == 'daily':
             if daily_count >= cfg.max_daily_downloads:
-                core.logger.error(f"频道 {chat_key} 已达每日下载上限 {daily_count}/{cfg.max_daily_downloads}")
+                core.logger.warning(f"频道 {chat_key} 已达每日下载上限 {daily_count}/{cfg.max_daily_downloads}")
                 return {"success": False, "msg": f"已达每日下载上限({cfg.max_daily_downloads})，请明天再试。"}
         elif mode == 'hourly':
             if hourly_count >= cfg.max_hourly_downloads:
-                core.logger.error(f"频道 {chat_key} 已达每小时下载上限 {hourly_count}/{cfg.max_hourly_downloads}")
+                core.logger.warning(f"频道 {chat_key} 已达每小时下载上限 {hourly_count}/{cfg.max_hourly_downloads}")
                 return {"success": False, "msg": f"已达每小时下载上限({cfg.max_hourly_downloads})，请稍后再试。"}
         else:  # both
             if daily_count >= cfg.max_daily_downloads:
-                core.logger.error(f"频道 {chat_key} 已达每日下载上限 {daily_count}/{cfg.max_daily_downloads}")
+                core.logger.warning(f"频道 {chat_key} 已达每日下载上限 {daily_count}/{cfg.max_daily_downloads}")
                 return {"success": False, "msg": f"已达每日下载上限({cfg.max_daily_downloads})，请明天再试。"}
             if hourly_count >= cfg.max_hourly_downloads:
-                core.logger.error(f"频道 {chat_key} 已达每小时下载上限 {hourly_count}/{cfg.max_hourly_downloads}")
+                core.logger.warning(f"频道 {chat_key} 已达每小时下载上限 {hourly_count}/{cfg.max_hourly_downloads}")
                 return {"success": False, "msg": f"已达每小时下载上限({cfg.max_hourly_downloads})，请稍后再试。"}
     # ---------- 限流逻辑结束 ----------
 
-    c = C(s=cfg.sessdata)  
+    c = C(s=cfg.sessdata)   # 限流通过后才创建会话
 
     # 使用官方推荐的插件共享目录
     output_dir = _ctx.fs.shared_path / "downloads"
@@ -570,11 +584,12 @@ async def download_video(
     audio_quality = audio_quality or cfg.audio_quality
     video_codec = video_codec or cfg.video_codec
     core.logger.debug(f"配置参数 - 文件名模板: {filename_template}, 视频质量: {video_quality}, 音频质量: {audio_quality}, 视频编码: {video_codec}")
+
     try:    
         core.logger.debug(f"开始解析URL: {url}")
         x = await parse_ctx(c, url)
         core.logger.debug(f"解析成功，资源类型: {x['stype']}, 分集数: {len(x['eps'])}")
-        # 替换原分集选择逻辑
+        # 分集选择：仅支持单集下载
         if episode == 'current':
             idxs = [x['defi']]
         elif episode.isdigit() or (',' in episode and all(p.strip().isdigit() for p in episode.split(','))):
@@ -595,6 +610,7 @@ async def download_video(
             core.logger.warning(f"多集下载暂不支持，仅下载第 {i+1} 集")
         bn = fmt(filename_template, {'title': e['title'], 'full_title': e['full'], 'bvid': e['bvid'], 'aid': e['aid'], 'cid': e['cid'], 'ep_id': e['ep_id'], 'index': 1, 'global_index': i+1})
         core.logger.debug(f"生成文件名: {bn}")
+
         # 先以 qn=0 获取完整流信息
         d = await play(c, e, 0)
         t = stype(d)
@@ -622,22 +638,19 @@ async def download_video(
                 raise E('no matching video stream')
             core.logger.debug(f"选择视频流，质量ID: {vq}, 编码ID: {cc}")
 
-            # 根据用户参数选择音频流（修复点：使用 audio_quality）
+            # 根据用户参数选择音频流
             aq = qpick([int(z.get('id', 0)) for z in an if z.get('id')], audio_quality, AQ)
             a = next((z for z in an if int(z.get('id', 0)) == aq), None)
             if not a:
                 raise E('no matching audio stream')
             core.logger.debug(f"选择音频流，质量ID: {aq}")
+
             vf = output_dir / f"{bn}.video.m4s"
             core.logger.info(f"开始下载视频流到: {vf}")
             video_path = await async_dl(c, urls(v), vf, e['ref'], 'video')
             core.logger.info(f"视频下载完成: {video_path}")
-            # 音频分片
-            aq = qpick([int(z.get('id', 0)) for z in an if z.get('id')], 'auto', AQ)
-            a = next((z for z in an if int(z.get('id', 0)) == aq), None)
-            if not a: raise E('no matching audio stream')
-            core.logger.debug(f"选择音频流，质量ID: {aq}")
-            af = output_dir / f"{bn}.audio.m4a"
+
+            af = output_dir / f"{bn}.audio.{AE.get(aq, 'm4a')}"
             core.logger.info(f"开始下载音频流到: {af}")
             audio_path = await async_dl(c, urls(a), af, e['ref'], 'audio')
             core.logger.info(f"音频下载完成: {audio_path}")
@@ -661,8 +674,7 @@ async def download_video(
                     return {"success": True, "file": sandbox_merged, "msg": "合并视频已发送"}
                 except Exception as merge_ex:
                     core.logger.error(f"合并失败，回退到单独发送: {str(merge_ex)}", exc_info=True)
-                    # 继续执行单独发送逻辑
-                    pass
+                    # 继续执行单独发送逻辑（使用已下载的 video_path 和 audio_path）
 
             # 未启用合并或合并失败，发送单独的音视频文件
             sandbox_video = await _ctx.fs.mixed_forward_file(video_path, file_name=vf.name)
@@ -678,6 +690,7 @@ async def download_video(
             # 清理临时文件
             await clean_download_files(output_dir, bn)
             return {"success": True, "file": sandbox_video, "video_file": sandbox_video, "audio_file": sandbox_audio, "msg": "视频和音频已发送"}
+
         elif t in ('FLV', 'MP4'):
             if video_quality != 'auto' and int(video_quality) != 0:
                 d = await play(c, e, int(video_quality))
