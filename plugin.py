@@ -2,7 +2,7 @@
 from nekro_agent.api.plugin import NekroPlugin, SandboxMethodType
 from nekro_agent.api.schemas import AgentCtx
 from nekro_agent.api import core
-import aiohttp, asyncio, json, os, re, shutil, time, urllib.parse
+import aiohttp, asyncio, json, os, re, time, urllib.parse
 from hashlib import md5
 from pathlib import Path
 
