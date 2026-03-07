@@ -20,6 +20,44 @@
 
 这个插件看似多此一举，但是如果学校只给用QQ，墙了B站，那也许就体现出价值了😁
 
+## 潜在风险
+
+1. **自动清理风险**：插件默认启用自动清理功能（`enable_cleanup: true`），会在下载完成后自动删除临时文件（m4a、m4s、mp4等）。如需保留这些文件，请在配置中禁用此功能。请注意，清理操作不可逆，重要文件请及时备份。切勿将重要文件放入 `{nekro-agent数据文件夹}/sandboxes/{聊天频道}/downloads` 文件夹内，以免发生意外删除。
+2. **账号被盗风险**：配置文件中`{B站登录凭证 SESSDATA}`字段内容泄露可能导致账号被盗！(尚未完工被隐藏)
+
+## 注意事项
+
+1. **API限制**：插件使用Bilibili公开API，可能受B站API频率限制
+2. **版权保护**：仅限个人学习和研究使用，请遵守相关法律法规
+3. **存储空间**：下载的文件存储在插件共享目录，请注意磁盘空间
+4. **网络要求**：需要稳定的网络连接以下载视频文件
+5. **ffmpeg依赖**：如需合并音视频流，需使用项目中Dockerfile构建带有ffmpeg的nekro-agent镜像（注意不是sandbox镜像！）
+
+   ### Docker 镜像构建
+
+    项目提供了 Dockerfile 用于构建包含 ffmpeg 的 Nekro Agent 镜像。构建命令如下：
+
+    ```bash
+    cd /Dockerfile/所在/位置
+    docker build -t nekro-agent-ffmpeg:latest .
+    ```
+
+    **使用步骤：**
+    1. 首先按照官方文档完成 Nekro Agent 的安装和配置
+    2. 使用上述命令构建自定义镜像
+    3. 修改 `docker-compose.yml` 文件，将镜像名称替换为 `nekro-agent-ffmpeg:latest`
+    4. 重启容器使更改生效
+
+    **示例 docker-compose.yml 修改：**
+
+    ```yaml
+    services:
+      nekro-agent:
+        # 修改前: image: kromiose/nekro-agent:latest
+        image: nekro-agent-ffmpeg:latest  # 修改后
+        # ... 其他配置保持不变
+    ```
+
 ## 功能
 
 插件提供两个核心的沙箱方法，分别用于资源探测和视频下载。
@@ -106,48 +144,6 @@
 - 友好的错误信息返回
 - 镜像下载失败自动重试
 - 网络超时和API错误处理
-
-## 可选技术依赖
-
-- ffmpeg: 音视频合并（仅在启用合并时需要）
-
-## 潜在风险
-
-1. **自动清理风险**：插件默认启用自动清理功能（`enable_cleanup: true`），会在下载完成后自动删除临时文件（m4a、m4s、mp4等）。如需保留这些文件，请在配置中禁用此功能。请注意，清理操作不可逆，重要文件请及时备份。切勿将重要文件放入 `{nekro-agent数据文件夹}/sandboxes/{聊天频道}/downloads` 文件夹内，以免发生意外删除。
-2. **账号被盗风险**：配置文件中`{B站登录凭证 SESSDATA}`字段内容泄露可能导致账号被盗！(尚未完工被隐藏)
-
-## 注意事项
-
-1. **API限制**：插件使用Bilibili公开API，可能受B站API频率限制
-2. **版权保护**：仅限个人学习和研究使用，请遵守相关法律法规
-3. **存储空间**：下载的文件存储在插件共享目录，请注意磁盘空间
-4. **网络要求**：需要稳定的网络连接以下载视频文件
-5. **ffmpeg依赖**：如需合并音视频流，需使用项目中Dockerfile构建带有ffmpeg的nekro-agent镜像（注意不是sandbox镜像！）
-
-   ### Docker 镜像构建
-
-    项目提供了 Dockerfile 用于构建包含 ffmpeg 的 Nekro Agent 镜像。构建命令如下：
-
-    ```bash
-    cd /Dockerfile/所在/位置
-    docker build -t nekro-agent-ffmpeg:latest .
-    ```
-
-    **使用步骤：**
-    1. 首先按照官方文档完成 Nekro Agent 的安装和配置
-    2. 使用上述命令构建自定义镜像
-    3. 修改 `docker-compose.yml` 文件，将镜像名称替换为 `nekro-agent-ffmpeg:latest`
-    4. 重启容器使更改生效
-
-    **示例 docker-compose.yml 修改：**
-
-    ```yaml
-    services:
-      nekro-agent:
-        # 修改前: image: kromiose/nekro-agent:latest
-        image: nekro-agent-ffmpeg:latest  # 修改后
-        # ... 其他配置保持不变
-    ```
 
 ## 灵感来源
 

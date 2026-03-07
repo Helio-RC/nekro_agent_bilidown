@@ -241,7 +241,7 @@ class BiliDownConfig(ConfigBase):
     enable_merge_streams: bool = Field(
         default=False,
         title="启用音视频合并",
-        description="是否使用ffmpeg将DASH流的视频和音频合并为一个MP4文件再发送。",
+        description="是否使用ffmpeg将DASH流的视频和音频合并为一个MP4文件再发送。（需使用本插件目录下的Dockerfile构建的镜像）",
         json_schema_extra=ExtraField().model_dump()
     )
     enable_cleanup: bool = Field(
