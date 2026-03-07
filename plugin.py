@@ -170,7 +170,7 @@ plugin = NekroPlugin(
     description="Bilibili 资源解析与下载。",
     version="1.0.1",
     author="Helio_RC",
-    url="https://github.com/Helio-RC/nekro_agent-bilidown"
+    url="https://github.com/Helio-RC/nekro_agent_bilidown"
 )
 
 # 插件配置项定义

@@ -1,7 +1,7 @@
 # Bilibili 下载插件 (nekro_agent_bilidown)
 
 **作者:** Github: Helio-RC  
-**版本:** 1.0.0
+**版本:** 1.0.1
 
 ## 声明
 
