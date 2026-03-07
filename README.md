@@ -31,32 +31,6 @@
 2. **版权保护**：仅限个人学习和研究使用，请遵守相关法律法规
 3. **存储空间**：下载的文件存储在插件共享目录，请注意磁盘空间
 4. **网络要求**：需要稳定的网络连接以下载视频文件
-5. **ffmpeg依赖**：如需合并音视频流，需使用项目中Dockerfile构建带有ffmpeg的nekro-agent镜像（注意不是sandbox镜像！）
-
-   ### Docker 镜像构建
-
-    项目提供了 Dockerfile 用于构建包含 ffmpeg 的 Nekro Agent 镜像。构建命令如下：
-
-    ```bash
-    cd /Dockerfile/所在/位置
-    docker build -t nekro-agent-ffmpeg:latest .
-    ```
-
-    **使用步骤：**
-    1. 首先按照官方文档完成 Nekro Agent 的安装和配置
-    2. 使用上述命令构建自定义镜像
-    3. 修改 `docker-compose.yml` 文件，将镜像名称替换为 `nekro-agent-ffmpeg:latest`
-    4. 重启容器使更改生效
-
-    **示例 docker-compose.yml 修改：**
-
-    ```yaml
-    services:
-      nekro-agent:
-        # 修改前: image: kromiose/nekro-agent:latest
-        image: nekro-agent-ffmpeg:latest  # 修改后
-        # ... 其他配置保持不变
-    ```
 
 ## 功能
 
@@ -155,4 +129,6 @@
 
 ## 许可证
 
-本项目基于 MIT 许可证开源。
+本项目中`/ffmpeg`文件夹下的ffmpeg基于 LGPL v2.1 许可证开源，具体见`/ffmpeg/readme.md`
+
+本项目其余代码基于 MIT 许可证开源。

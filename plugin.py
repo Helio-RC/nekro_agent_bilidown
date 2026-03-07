@@ -407,6 +407,8 @@ async def async_dl(c:C, ul:list, out:Path, ref:str, label:str):
     core.logger.error(f"所有镜像下载失败 {label}: {last}")
     raise E(f"all mirrors failed for {label}: {last}")
 
+
+FFMPEG_PATH = "/app/plugins/packages/bilidown_plugin/ffmpeg/ffmpeg"
 async def merge_with_ffmpeg(video_path: Path, audio_path: Path, output_path: Path) -> str:
     # 检查输入文件是否存在
     if not video_path.exists():
@@ -414,11 +416,31 @@ async def merge_with_ffmpeg(video_path: Path, audio_path: Path, output_path: Pat
     if not audio_path.exists():
         raise E(f"音频文件不存在: {audio_path}")
 
+    ffmpeg_bin = Path(FFMPEG_PATH)
+
+    # 检查静态 ffmpeg 是否存在
+    if not ffmpeg_bin.exists():
+        raise E(f"静态 ffmpeg 不存在: {FFMPEG_PATH}")
+
+    # 自动赋予可执行权限（如果当前没有）
+    if not os.access(ffmpeg_bin, os.X_OK):
+        core.logger.warning(f"静态 ffmpeg 缺少执行权限，尝试赋予: {ffmpeg_bin}")
+        try:
+            # 添加所有者可执行权限（0o700 或 0o755）
+            ffmpeg_bin.chmod(0o755)
+        except Exception as e:
+            core.logger.error(f"无法修改 ffmpeg 权限: {e}")
+            raise E(f"ffmpeg 权限修改失败: {e}")
+
+        # 再次检查是否已可执行
+        if not os.access(ffmpeg_bin, os.X_OK):
+            raise E(f"赋予权限后仍无法执行 ffmpeg: {ffmpeg_bin}")
+
     core.logger.info(f"开始合并: {video_path} + {audio_path} -> {output_path}")
 
     # 使用参数列表，避免 shell 注入
     cmd = [
-        'ffmpeg',
+        str(ffmpeg_bin),
         '-i', str(video_path),
         '-i', str(audio_path),
         '-c:v', 'copy',
