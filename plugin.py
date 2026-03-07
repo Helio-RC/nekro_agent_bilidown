@@ -62,6 +62,9 @@ class C:
     async def sign(self, p):
         """异步签名"""
         await self._ensure_wbi_key()
+        
+        # 确保 self.k 已被赋值（不为 None）
+        assert self.k is not None, "WBI key not initialized"
         s = self.k[0] + self.k[1]
         m = ''.join(s[i] for i in MIX)[:32]
         p['wts'] = int(time.time())
