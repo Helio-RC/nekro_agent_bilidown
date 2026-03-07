@@ -10,7 +10,7 @@
 
 ## 简介
 
-本插件为 Nekro Agent 提供 Bilibili 视频资源解析与下载能力。当 Agent 需要获取 Bilibili 视频内容、分析视频信息或下载视频文件时，可以调用此插件。插件支持多种视频格式（DASH、FLV、MP4）和清晰度选择（然而还没实现cookies登录，auto已经是最高画质了），并内置下载限流机制。
+本插件为 Nekro Agent 提供 Bilibili 视频资源解析与下载能力。当 Agent 需要获取 Bilibili 视频内容、分析视频信息或下载视频文件时，可以调用此插件。插件支持多种视频格式（DASH、FLV、MP4）和清晰度选择（徐填写SESSDATA配置，附带风险！详见下文），并内置下载限流机制。
 建议搭配:
 
 - **[nekro_plugin_mcp_connect](https://github.com/zxjwzn/nekro_plugin_mcp_connect/)**：MCP 工具插件，对mcp服务进行转换。
@@ -40,7 +40,9 @@
 - **描述**: 下载B站视频并自动发送到当前频道，支持音视频分片。所有下载文件存储在沙盒安全目录。
 - **参数**:
   - `url` (str): B站视频/番剧/短链等URL(仅支持BV号)
-  - `episode` (str, optional): 分集选择(current/all/1,2,3)，默认为"current"
+  - `episode` (str, optional): 分集选择，默认为 "current"。可选值：
+    - `'current'`：当前默认分集
+    - 逗号分隔的数字列表（如 '1,2,3'）：指定分集序号（仅第一个生效，其他会被忽略）
   - `video_quality` (str, optional): 视频质量(auto/具体id)，默认为配置值
   - `audio_quality` (str, optional): 音频质量(auto/具体id)，默认为配置值
   - `video_codec` (str, optional): 视频编码(auto/具体id)，默认为配置值
@@ -55,6 +57,7 @@
 | 配置项 | 类型 | 默认值 | 描述 |
 | -------- | ------ | -------- | ------ |
 | `filename_template` | str | `"{title}"` | 下载文件的命名模板，可用变量如`{title}`、`{bvid}`、`{index}`等 |
+| `sessdata` | str | `""` | B站登录凭证 SESSDATA，从浏览器Cookie获取，用于获取更高清晰度（如1080P、4K）。 |
 | `video_quality` | str | `"auto"` | 默认视频清晰度ID，如auto、127、120等 |
 | `audio_quality` | str | `"auto"` | 默认音频清晰度ID，如auto、30280等 |
 | `video_codec` | str | `"auto"` | 默认视频编码，如auto、avc、hevc、av1等 |
@@ -119,8 +122,7 @@
 2. **版权保护**：仅限个人学习和研究使用，请遵守相关法律法规
 3. **存储空间**：下载的文件存储在插件共享目录，请注意磁盘空间
 4. **网络要求**：需要稳定的网络连接以下载视频文件
-5. **自动清理风险**：插件默认启用自动清理功能（`enable_cleanup: true`），会在下载完成后自动删除临时文件（m4a、m4s、mp4等）。如需保留这些文件，请在配置中禁用此功能。请注意，清理操作不可逆，重要文件请及时备份。切勿将重要文件放入 `{nekro-agent数据文件夹}/sandboxes/{聊天频道}/downloads` 文件夹内，以免发生意外删除。
-6. **ffmpeg依赖**：如需合并音视频流，需使用项目中Dockerfile构建带有ffmpeg的nekro-agent镜像（注意不是sandbox镜像！）
+5. **ffmpeg依赖**：如需合并音视频流，需使用项目中Dockerfile构建带有ffmpeg的nekro-agent镜像（注意不是sandbox镜像！）
 
    ### Docker 镜像构建
 
