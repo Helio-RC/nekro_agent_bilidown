@@ -1,7 +1,7 @@
 # Bilibili 下载插件 (nekro_agent_bilidown)
 
 **作者:** Github: Helio-RC  
-**版本:** 1.1.0
+**版本:** 1.1.0  
 **模块名** "bilidown_plugin"
 
 ## 声明
@@ -130,6 +130,5 @@
 
 ## 许可证
 
-本项目中`/ffmpeg`文件夹下的ffmpeg基于 LGPL v2.1 许可证开源，具体见`/ffmpeg/readme.md`
-
+本项目中`/ffmpeg`文件夹下的ffmpeg基于 LGPL v2.1 许可证开源，具体见`/ffmpeg/readme.md`  
 本项目其余代码基于 MIT 许可证开源。
